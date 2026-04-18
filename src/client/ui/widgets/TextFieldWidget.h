@@ -3,7 +3,7 @@
 #include <functional>
 
 #include "Widget.h"
-#include "../../common/Utils.h"
+#include "../../../common/Utils.h"
 #include "SFML/Graphics/RectangleShape.hpp"
 #include "SFML/Graphics/Text.hpp"
 #include "SFML/System/Time.hpp"
@@ -29,7 +29,7 @@ private:
     sf::Color inactiveColor = sf::Color(INACTIVE_COLOR);
     sf::Font *font;
     std::function<void(const std::string &)> onTextChange;
-    std::function<bool()> displayCondition;
+    std::function<bool()> displayCondition = []() { return true; };
 
     static float prevPosX, prevPosY;
     static sf::Font sharedFont;

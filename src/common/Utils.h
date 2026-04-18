@@ -17,6 +17,8 @@
 #define ACCENT_COLOR {142, 166, 165}
 #define INACTIVE_COLOR {150, 150, 150}
 
+#include <regex>
+
 #include "GameDefinitions.h"
 #include "string"
 
@@ -32,25 +34,17 @@ public:
      * @param piece The enum value to convert.
      * @return A string representation (e.g., "Cross", "Circle", "Empty").
      */
-    static std::string pieceTypeToString(const PieceType piece) {
+    constexpr static std::string pieceTypeToString(const PieceType piece) {
         switch (piece) {
-            case PieceType::EMPTY:
-                return "EMPTY";
-            case PieceType::CROSS:
-                return "Cross";
-            case PieceType::CIRCLE:
-                return "Circle";
-            case PieceType::TRIANGLE:
-                return "Triangle";
-            case PieceType::SQUARE:
-                return "Square";
-            case PieceType::OCTAGON:
-                return "Octagon";
-            case PieceType::HEXAGON:
-                return "Hexagon";
+            case PieceType::EMPTY: return "EMPTY";
+            case PieceType::CROSS: return "Cross";
+            case PieceType::CIRCLE: return "Circle";
+            case PieceType::TRIANGLE: return "Triangle";
+            case PieceType::SQUARE: return "Square";
+            case PieceType::OCTAGON: return "Octagon";
+            case PieceType::HEXAGON: return "Hexagon";
+            default: return "Empty";
         }
-
-        return "Empty";
     }
 
     /**
@@ -119,6 +113,35 @@ public:
 
             outputBoard.setSquareAt(x, y, inputBoard[i]);
         }
+    }
+
+    /**
+     * @brief Attempts to parse the text from the server address TextFieldWidget as Server IP and Port.
+     *
+     * @param userInputIP the IP to parse
+     * @return An optional that may contain a pair of server address and port.
+     */
+    static std::optional<std::pair<std::string, std::string> > parseServerAddrAndPort(const std::string &userInputIP) {
+        //^((?:\D+).\w{2,8}|(?:\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))):(\d{1,5}\b)$
+        // Examples:
+        // 192.168.2.32:27015 <- valid -> Group 1: 192.168.2.32 Group 2: 27015
+        // domain.example.com:27015 <- valid -> Group 1: domain.example.com Group 2: 27015
+        // 129.212.913.123:12312 <- invalid
+        // localhost:27015 <- valid -> Group 1: localhost Group 2: 27015
+        static std::regex SERVER_IP_PATTERN(
+            R"(^((?:\D+).\w{2,8}|(?:\b(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?))):(\d{1,5}\b)$)");
+        if (std::smatch matches; std::regex_match(userInputIP, matches, SERVER_IP_PATTERN)) {
+            // serverAddress = matches[1].str();
+            // serverPort = matches[2].str();
+
+            return std::make_optional(std::make_pair(matches[1].str(), matches[2].str()));
+        }
+
+        printf(
+            ANSI_RED "[GameClient] Please input a valid server address in the format: {ip/address}:{port}\n"
+            ANSI_RESET);
+
+        return std::nullopt;
     }
 };
 

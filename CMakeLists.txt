@@ -27,8 +27,8 @@ add_executable(TicTacToeOverLan src/main.cpp
         src/server/ClientContext.h
         src/server/ServerUtils.cpp
         src/server/ServerUtils.h
-        src/client/ui/ButtonWidget.cpp
-        src/client/ui/ButtonWidget.h
+        src/client/ui/widgets/ButtonWidget.cpp
+        src/client/ui/widgets/ButtonWidget.h
         src/client/ui/BoardRenderer.cpp
         src/client/ui/BoardRenderer.h
         src/server/WinValidator.cpp
@@ -37,11 +37,25 @@ add_executable(TicTacToeOverLan src/main.cpp
         src/common/LongLongRollingAverage.cpp
         src/common/LongLongRollingAverage.h
         src/common/resources/JetBrainsMonoRegularFont.h
-        src/client/ui/TextFieldWidget.cpp
-        src/client/ui/TextFieldWidget.h
-        src/client/ui/Widget.h
+        src/client/ui/widgets/TextFieldWidget.cpp
+        src/client/ui/widgets/TextFieldWidget.h
+        src/client/ui/widgets/Widget.h
         src/client/ui/DrawUtils.h
-        src/common/resources/WindowIcon.h)
+        src/common/resources/WindowIcon.h
+        src/client/ClientGameState.h
+        src/client/ClientNetworkHandler.cpp
+        src/client/ClientNetworkHandler.h
+        src/client/ui/Screen.h
+        src/client/ui/Screen.h
+        src/client/ui/screens/MainMenuScreen.cpp
+        src/client/ui/screens/MainMenuScreen.h
+        src/client/ui/screens/GameRoomScreen.cpp
+        src/client/ui/screens/GameRoomScreen.h
+        src/client/ui/screens/ActiveGameScreen.cpp
+        src/client/ui/screens/ActiveGameScreen.h
+        src/client/ui/DebugOverlay.cpp
+        src/client/ui/DebugOverlay.h
+        src/common/DebugUtils.h)
 
 target_link_libraries(TicTacToeOverLan PRIVATE Ws2_32)
 target_link_libraries(TicTacToeOverLan PRIVATE SFML::Graphics)
