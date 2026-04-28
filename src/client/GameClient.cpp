@@ -10,6 +10,7 @@
 #include "ui/screens/ActiveGameScreen.h"
 #include "ui/screens/GameRoomScreen.h"
 #include "ui/screens/MainMenuScreen.h"
+#include "ui/screens/ReplayGameScreen.h"
 #include "ui/widgets/ButtonWidget.h"
 #include "ui/widgets/TextFieldWidget.h"
 
@@ -54,6 +55,11 @@ GameClient::GameClient() : networkHandler(gameState),
 
 void GameClient::run() {
     while (window.isOpen()) {
+        if (this->pendingScreen) {
+            currentScreen = std::move(pendingScreen);
+            currentScreen->init();
+        }
+
         this->handleInput();
         this->update();
         this->render();
@@ -156,11 +162,16 @@ void GameClient::loadMainMenuScreen() {
         this->handleHostToggleRequest(startHosting, rawInputIP);
     };
 
+    auto playCb = [this](const std::string &filename) {
+        this->loadReplayGameScreen(filename);
+    };
+
     this->setScreen(std::make_unique<MainMenuScreen>(
         gameState,
         font,
         connectCb,
-        hostCb
+        hostCb,
+        playCb
     ));
 }
 
@@ -200,13 +211,59 @@ void GameClient::loadActiveGameScreen() {
         this->networkHandler.sendMove(x, y);
     };
 
+    auto saveReplayCb = [this]() {
+        const std::string filename = "replays/replay_" + std::to_string(std::time(nullptr)) + ".replay";
+
+        std::printf(ANSI_CYAN "[GameClient] Saving replay to: %s\n" ANSI_RESET, filename.c_str());
+
+        //These files are very small so we wont be launching a separate thread for it,
+        // but it could easily be done with std::async
+        ReplayManager::saveReplay(
+            filename,
+            this->gameState.boardData,
+            this->gameState.players,
+            this->gameState.moves);
+
+        std::printf(ANSI_GREEN "[GameClient] Replay saved successfully\n" ANSI_RESET);
+    };
+
     this->setScreen(std::make_unique<ActiveGameScreen>(
         gameState,
         font,
         networkHandler.getIsHost(),
         startCb,
         backToGameRoomCb,
-        sendMoveCb
+        sendMoveCb,
+        saveReplayCb
+    ));
+}
+
+void GameClient::loadReplayGameScreen(const std::string &filename) {
+    std::printf(ANSI_CYAN "[GameClient] Loading replay %s\n" ANSI_RESET, filename.c_str());
+    BoardData loadedBoard;
+    std::vector<Player> loadedPlayers;
+    std::vector<Move> loadedHistory;
+
+    if (!ReplayManager::loadReplay(filename, loadedBoard, loadedPlayers, loadedHistory)) {
+        printf(ANSI_RED "[GameClient] Failed to load replay: %s\n" ANSI_RESET, filename.c_str());
+        return;
+    }
+
+    this->gameState.boardData = loadedBoard;
+    this->gameState.players = loadedPlayers;
+    this->gameState.moves = loadedHistory;
+    this->gameState.finishReason = FinishReason::NONE;
+
+    auto exitCb = [this]() {
+        this->loadMainMenuScreen();
+    };
+
+    std::printf(ANSI_GREEN "[GameClient] Playing replay: %s\n" ANSI_RESET, filename.c_str());
+    this->setScreen(std::make_unique<ReplayGameScreen>(
+        this->gameState,
+        this->font,
+        loadedHistory,
+        exitCb
     ));
 }
 

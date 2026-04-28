@@ -57,7 +57,9 @@ add_executable(TicTacToeOverLan src/main.cpp
         src/client/ui/DebugOverlay.h
         src/common/DebugUtils.h
         src/client/ReplayManager.cpp
-        src/client/ReplayManager.h)
+        src/client/ReplayManager.h
+        src/client/ui/screens/ReplayGameScreen.cpp
+        src/client/ui/screens/ReplayGameScreen.h)
 
 target_link_libraries(TicTacToeOverLan PRIVATE Ws2_32)
 target_link_libraries(TicTacToeOverLan PRIVATE SFML::Graphics)

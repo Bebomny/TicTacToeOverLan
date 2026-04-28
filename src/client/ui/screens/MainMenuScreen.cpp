@@ -5,13 +5,16 @@
 #include "../widgets/TextFieldWidget.h"
 
 void MainMenuScreen::initWidgets() {
+    //Lazy loading here maybe? to little impact for it to matter
+    ReplayManager::findReplays("replays/", this->localReplayList);
+
     // Player name Text Field
     widgets.insert({
         "player_name_input",
         TextFieldWidget::builder(
             gameState.localPlayerName,
             [this](const std::string &s) { gameState.localPlayerName = s; })
-        .setPosition(MAIN_MENU_POSITION.x + 145, MAIN_MENU_POSITION.y + DEFAULT_WIDGET_Y_OFFSET - 1)
+        .setPosition(MAIN_MENU_POSITION.x + 150, MAIN_MENU_POSITION.y + DEFAULT_WIDGET_Y_OFFSET - 1)
         .setMaxChars(20)
         .build()
     });
@@ -22,7 +25,7 @@ void MainMenuScreen::initWidgets() {
         TextFieldWidget::builder(
             userInputIP,
             [this](const std::string &s) { this->userInputIP = s; })
-        .setPosition(MAIN_MENU_POSITION.x + 170, MAIN_MENU_POSITION.y + (DEFAULT_WIDGET_Y_OFFSET * 2) - 1)
+        .setPosition(MAIN_MENU_POSITION.x + 180, MAIN_MENU_POSITION.y + (DEFAULT_WIDGET_Y_OFFSET * 2) - 1)
         .setMaxChars(20)
         .build()
     });
@@ -35,7 +38,7 @@ void MainMenuScreen::initWidgets() {
                 [this]() {
                     this->isHosting = !this->isHosting;
 
-                    auto *ipWidget = static_cast<TextFieldWidget *>(this->widgets["server_ip_input"].get());
+                    auto *ipWidget = dynamic_cast<TextFieldWidget *>(this->widgets["server_ip_input"].get());
 
                     if (this->isHosting) {
                         auto parsedOpt = Utils::parseServerAddrAndPort(this->userInputIP);
@@ -77,6 +80,25 @@ void MainMenuScreen::initWidgets() {
             .build()
         }
     );
+
+    // Replay buttons
+    int yOffset = 1;
+    for (const auto &entry: this->localReplayList) {
+        widgets.insert({
+            "replay_" + entry.filename,
+            ButtonWidget::builder(
+                entry.filename + " | Moves: " + std::to_string(entry.moveCount),
+                [this, entry]() {
+                    if (onPlayReplayRequested) {
+                        onPlayReplayRequested(entry.filename);
+                    }
+                })
+            .setPosition(REPLAY_MENU_POSITION.x, REPLAY_MENU_POSITION.y + yOffset * DEFAULT_WIDGET_Y_OFFSET)
+            .setSize(600, 28)
+            .build()
+        });
+        yOffset++;
+    }
 }
 
 void MainMenuScreen::render(sf::RenderTarget &window) {
@@ -84,17 +106,29 @@ void MainMenuScreen::render(sf::RenderTarget &window) {
 
     sf::Text text(this->font);
 
+    //Main options
     text.setString((this->isHosting ? "You are the host!" : "Hello there!"));
     text.setCharacterSize(DEFAULT_TEXT_SIZE);
     text.setFillColor(sf::Color(TEXT_COLOR));
     text.setPosition({MAIN_MENU_POSITION.x, MAIN_MENU_POSITION.y});
     window.draw(text);
 
-    text.setString("Player name:"); // + playerName
+    text.setString("Player Name:"); // + playerName
     text.move({0, DEFAULT_WIDGET_Y_OFFSET});
     window.draw(text);
 
     text.setString("Server Address:"); // + userInputIP
     text.move({0, DEFAULT_WIDGET_Y_OFFSET});
     window.draw(text);
+
+    //Replay section
+    text.setString("Replays");
+    text.setPosition({REPLAY_MENU_POSITION.x, REPLAY_MENU_POSITION.y});
+    window.draw(text);
+
+    if (this->localReplayList.empty()) {
+        text.setString("No replays found");
+        text.move({0, DEFAULT_WIDGET_Y_OFFSET});
+        window.draw(text);
+    }
 }

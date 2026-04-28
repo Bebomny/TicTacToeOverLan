@@ -147,6 +147,10 @@ void ClientNetworkHandler::update() {
             case PacketType::BACK_TO_GAME_ROOM: {
                 printf(ANSI_CYAN "[GameClient] Got a BACK_TO_GAME_ROOM packet, going back.\n" ANSI_RESET);
 
+                if (this->screenChangeRequest) {
+                    this->screenChangeRequest(RequestedScreen::GAME_ROOM);
+                }
+
                 break;
             }
 
@@ -258,6 +262,10 @@ void ClientNetworkHandler::handleGameStartPacket(const GameStartPacket *packet) 
     printf(ANSI_GREEN "[GameClient] The Game is starting... Started by player with ID %hhu\n" ANSI_RESET,
            packet->requestedByPlayerId);
     this->matchState = NetworkMatchState::ACTIVE_GAME;
+
+    gameState.finishReason = FinishReason::NONE;
+    gameState.gameEndPlayer = {};
+    gameState.moves.clear();
 
     BoardData& boardData = gameState.boardData;
 

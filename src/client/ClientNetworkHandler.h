@@ -20,7 +20,8 @@ enum class SetupPhase : uint8_t {
 enum class RequestedScreen : uint8_t {
     MAIN_MENU,
     GAME_ROOM,
-    ACTIVE_GAME
+    ACTIVE_GAME,
+    REPLAY_GAME
 };
 
 enum class NetworkMatchState {

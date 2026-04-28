@@ -24,15 +24,18 @@ private:
     std::function<void(bool)> onStartGameRequested;
     std::function<void()> onBackToGameRoomRequested;
     std::function<void(uint8_t, uint8_t)> onSendMoveRequested;
+    std::function<void()> onSaveReplayRequested;
 
 public:
     ActiveGameScreen(ClientGameState &gameState, const sf::Font &font,
                      bool isHost,
                      const std::function<void(bool)> &startGameCb,
                      const std::function<void()> &backToGameRoomCb,
-                     const std::function<void(uint8_t, uint8_t)> &sendMoveCb)
+                     const std::function<void(uint8_t, uint8_t)> &sendMoveCb,
+                     const std::function<void()> &saveReplayCb)
         : Screen(gameState, font), isHost(isHost), onStartGameRequested(startGameCb),
-          onBackToGameRoomRequested(backToGameRoomCb), onSendMoveRequested(sendMoveCb) {
+          onBackToGameRoomRequested(backToGameRoomCb), onSendMoveRequested(sendMoveCb),
+          onSaveReplayRequested(saveReplayCb) {
     }
 
 protected:

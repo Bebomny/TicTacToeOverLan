@@ -29,47 +29,15 @@ public:
 
     //Inbuilt screen manager(for now)
     std::unique_ptr<Screen> currentScreen;
+    std::unique_ptr<Screen> pendingScreen;
 
     void setScreen(std::unique_ptr<Screen> newScreen) {
-        currentScreen = std::move(newScreen);
-        currentScreen->init();
+        this->pendingScreen = std::move(newScreen);
     }
 
     //Server Connection
     InternalGameServer localServer; // The logic object
     std::thread serverThread; // The handle to the execution
-
-    //PRE refactor
-    // GamePhase gamePhase = GamePhase::UNKNOWN;
-
-    // NetworkManager networkManager;
-
-    //Menus and windows
-    // ClientState clientState;
-    // std::map<std::string, std::unique_ptr<Widget> > widgets;
-    // bool debugEnabled = false;
-
-
-    // std::string serverAddress;
-    // std::string serverPort;
-    // bool hosting = false;
-
-    //The player
-    // uint8_t playerId;
-    // std::string playerName;
-    // int32_t initialToken;
-    // int32_t authToken;
-    // PieceType pieceType;
-
-    //The board
-    // BoardData boardData{};
-    // uint8_t playerCount;
-    // std::vector<Player> players;
-    // std::vector<Move> moves;
-    // Move lastMove;
-    // bool isMyTurn = false;
-    // FinishReason finishReason;
-    // Player gameEndPlayer;
 
     GameClient();
 
@@ -129,6 +97,11 @@ private:
      * @brief Loads all callbacks required for the Active Game Screen to be created, and sets the current screen to it
      */
     void loadActiveGameScreen();
+
+    /**
+     * @brief Loads all callbacks required for the Active Game Screen to be created, and sets the current screen to it
+     */
+    void loadReplayGameScreen(const std::string& filename);
 };
 
 

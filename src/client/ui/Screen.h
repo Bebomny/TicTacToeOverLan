@@ -19,8 +19,10 @@ protected:
 
     virtual void initWidgets() = 0;
 
-public:
     Screen(ClientGameState& gameState, const sf::Font &font) : gameState(gameState), font(font) {}
+
+
+public:
     virtual ~Screen() = default;
 
     virtual void init() {

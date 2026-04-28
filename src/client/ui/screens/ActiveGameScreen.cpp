@@ -48,6 +48,27 @@ void ActiveGameScreen::initWidgets() {
         })
         .build()
     });
+
+    //Save replay button
+    widgets.insert({
+        "save_replay",
+        ButtonWidget::builder(
+            "Save Replay",
+            [this]() {
+                if (onSaveReplayRequested) {
+                    onSaveReplayRequested();
+                }
+            })
+        .setPosition(
+            WIN_TEXT_DRAW_AREA.position.x + WIN_TEXT_DRAW_AREA.size.x / 2.0f + 400.0f,
+            WIN_TEXT_DRAW_AREA.position.y + WIN_TEXT_DRAW_AREA.size.y - 70.0f)
+        .setSize(150.0f, 50.0f)
+        .setTextSize(24)
+        .setDisplayCondition([this]() {
+            return this->gameState.finishReason != FinishReason::NONE;
+        })
+        .build()
+    });
 }
 
 void ActiveGameScreen::handleInput(const std::optional<sf::Event> &event, const sf::Vector2i &mousePos) {
