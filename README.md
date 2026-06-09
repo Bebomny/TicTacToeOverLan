@@ -4,6 +4,8 @@
 3. [Implementation analysis](#implementation-analysis)
 4. [User manual](#user-manual)
 5. [Developer guide](#developer-guide)
+6. [Testing](#testing)
+7. [Conclusion](#conclusion)
 
 ## Overview
 TicTacToeOverLan allows for up to 6 simultaneous players connected over the network.
