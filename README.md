@@ -9,6 +9,7 @@
 TicTacToeOverLan allows for up to 6 simultaneous players connected over the network.
 With port forwarding It should be possible to play over the internet.
 Custom board settings allow for a board of size 32x32 with custom win condition length.
+Additionally, it's possible to save game replays and view them later. 
 
 ![Screenshot of the game running](./resources/tictactieoverlan-img1.png)
 
@@ -24,7 +25,7 @@ as it's pretty small and shouldn't pose any performance concerns.
 The host should be the one managing the board settings, and requesting game starts and restarts.
 
 ### Networking
-The connections are going to be handled by WebSockets. 
+The connections are going to be handled by Raw TCP Sockets using the Windows API (Winsock2). 
 The Windows api already contains methods for handling multiple connections at a time, making it quick to set up.
 Sadly that means, this implementation won't work on linux systems.
 A custom network protocol needs to be designed, so the server and client know what data is being transmitted and how to handle it.
@@ -46,8 +47,13 @@ It comes with built-in functions for shapes, text and event handling, but lacks 
 That means, implementing my own widgets for buttons, text fields and the board itself. I plan to use the minecraft widget implementation as the blueprint, while cutting out unnecessary parts.
 All widgets would implement the `Widget` interface, which would contain methods like update, handleInput and render. Which is going to simplify the general usage in the game loop.
 Each widget is going to have a dedicated builder for ease of use.
-To declutter the render and update functions, each widget is going to get a displayCondition lambda, to know when and where to show up on screen.
+To declutter the render and update functions, UI components are grouped into distinct Screens, managed by the client.
 Button press or input events are going to launch callbacks for processing.
+
+### Replay System
+Players should have the option to save completed matches to their local machine to review them later.
+Since the overall game state is very small, replays can be packaged as binary blobs containing the serialized client state.
+A dedicated replay manager will handle saving and loading these files, allowing players to view past games move by move.
 
 ### Binary Bundling
 The project should work as a standalone binary, which is going to require bundling all libraries statically inside, as well as the images and fonts.
@@ -64,6 +70,7 @@ The project was implemented using C++26, using SFML for graphics and Winsock2 fo
 - **Host-as-Server**: We avoid a dedicated binary. Instead, when a player chooses to "Host", the `GameClient` spins up an `InternalGameServer` on a dedicated `std::thread`. Additionally, the current implementation allows for creating a Dedicated server easily, if desired.
 - **Thread Safety**: Since the server runs in parallel to the rendering loop, shared resources and state management utilize `std::atomic` variables and `std::mutex` locks to prevent race conditions. Mainly used in debug logging, game ticks and within `RollingAverage`.
 - **Game Loop**: The client operates on a standard *Input* → *Update* → *Render* loop, while the server maintains its own tick rate to process incoming packets and broadcast state updates.
+- **State Centralization**: The client's state (local player info, current board data) is centrally managed by the `ClientGameState` object, ensuring consistent data access across all subsystems.
 
 ### Networking Protocol
 
@@ -73,11 +80,13 @@ The implementation utilizes the Windows Sockets API (Winsock2).
 - **Packet Handling**:
   - **Header-Payload Separation**: Every transmission is prefixed with a PacketHeader (containing `PacketType` and `size`), allowing the receiver to determine exactly how many bytes to read next.
   - **Stream Fragmentation**: The `NetworkManager` has a buffering system (`recieveBuffer`) to handle fragmented TCP packets, ensuring that partial packets are stored until the full payload arrives.
+  - **Delegation**: The `NetworkManager` listens and parses raw bytes into structured packets, which are then reported to the `ClientNetworkHandler` to process and update the `ClientGameState`.
 - **Serialization**: The dynamic `std::vector` board state is "flattened" into static 1D arrays using `Utils::serializeBoard` for network transmission, then reconstructed into 2D vectors upon arrival.
 
 ### Custom GUI System
 
 SFML provides the window and drawing primitives(shapes and text), but lacks high-level components, like buttons or text fields. A custom Widget System was implemented to handle that.
+- **Screen Management**: UI components are logically grouped into distinct `Screen` objects (e.g., `MainMenuScreen`, `ActiveGameScreen`). The main game loop cascades events to the active screen, which manages its specific UI and logic.
 - **Unified**: All UI elements(`ButtonWidget`, `TextFieldWidget`) inherit from an abstract `Widget` base class, enforcing a contract for handleEvent, update and render methods.
 - **Builder Pattern**: To reduce boilerplate in the initialization phase and improve the developer experience, widgets use the **Builder Pattern** (`ButtonBuilder`, `TextFieldBuilder`). This allows chaining method calls (e.g. `ButtonWidget.builder().setPosition().setSize().build())`) for readable UI creation.
 - **Callbacks**: UI logic is decupled from game logic using `std::function` lambdas. Widgets trigger callbacks (e.g. `onClick`, `onTextChange`) rather than handling game state directly.
@@ -86,6 +95,7 @@ SFML provides the window and drawing primitives(shapes and text), but lacks high
 - **Authoritative State**: The server holds the "True" state of the board. Clients send `MoverRequestPacket`'s, which the server validates before applying.
 - **Snapshot Synchronization**: To ensure total consistency, the server broadcasts the *entire* board state (`BoardStateUpdatePacket`) after every valid move. This eliminates "desync" issues where a client might miss a single move packet.
 - **Win Validator**: Victory detection uses an optimized **Directional Ray-casting** algorithm (`WinValidator`). Instead of scanning the whole board (O(N^2)), it scans only the axes originating from the last placed piece, making the check efficient even on larger board sizes(up to 32x32).
+- **Replay Serialization**: The `ReplayManager` serializes snapshots of the `ClientGameState` into binary blob files. By capturing the complete sequence of game states locally, matches can be faithfully reconstructed and played back without complex data parsing.
 
 ### Debug Info
 To help with testing and state verification, a real-time Debug Overlay was implemented into the rendering loop. Toggled via the `F3` key, this bypasses the standard widget system and prints raw telemetry data directly onto the screen.
@@ -143,8 +153,9 @@ Upon launching, you will see the Main Menu.
 - **Server Address**: The address of the server to which you'd like to connect to. Can be a url or an IP address, the port by default is `27015`
 - **Connect Button**: Connects to the server at which address has been specified, needs to be a valid address in the form of `{ip/url}:{port}`
 - **Host button**: Clicking the host button, starts an internal server on the port specified in the address bar, by default `27015`. The server starts on the IP of the host machine. So Its reachable on the host via `localhost`, on LAN via the machines local IP, and over the broader internet if the port is forwarded through the router.
+- **Play Replay**: Prompts you to load a previously saved match file, allowing you to watch past games.
 
-![Main Menu Screen](./resources/tictactoeoverlan-img2.png)
+![Main Menu Screen](./resources/tictactoeoverlan-img2v2.png)
 
 ### Game Room
 Once connected, players gather in the Game Room.
@@ -175,9 +186,14 @@ The game is turn-based.
 - **Winning**:
   - The game ends immediately when a player aligns the required number of pieces horizontally, vertically, or diagonally.
   - A "Game End" screen will appear announcing the winner, and the current scores for the lobby.
+  - You can choose to **Save Replay** to store the match locally on your machine for later viewing.
   - The Host can then choose to start another match or return to the **Game Room**, returning to the game room resets the leaderboard.
   
-  ![Game End Screen](./resources/tictactoeoverlan-img9.png)
+  ![Game End Screen](./resources/tictactoeoverlan-img9v2.png)
+
+### Viewing Replays
+From the Main Menu, loading a replay brings you to the Replay Game Screen.
+- **Navigation**: You can step through the match history using the "Prev" and "Next" buttons, reviewing the exact board state and move sequence.
 
 ---
 
@@ -185,19 +201,19 @@ The game is turn-based.
 
 ### UI
 All widgets should implement the widget interface, and provide builder methods for ease of use.
-In the `GameClient` widgets are placed in a map, for retrieval by name, if necessary later.
-If it can be done, the condition for displaying and activating a widget should go into the displayCondition callback.
+UI components are grouped into individual `Screen` objects (e.g., `MainMenuScreen`, `ActiveGameScreen`), which manage their own maps of widgets.
+If it can be done, the condition for displaying and activating a widget should go into the screen's logic or a specific widget callback.
 
-The board for now has a separate handler than widgets. If necessary It can be made a widget later on.
+The board is handled by a separate `BoardRenderer`, but if necessary it can be made a widget later on.
 
 
 ### GameClient
-Widgets are created in the initWidget function at the start of the application. Ideally this should be made into a screen system, but for a simple game like this it wasn't necessary.
+The `GameClient` acts as the main controller. It manages the active `Screen` and the central `ClientGameState` object, ensuring consistent state across subsystems.
 UI elements are put into position using preestablished `sf::Vector2f` and `sf::FloatRect` structures.
 
-The client follows a *handleInput* → *update* → *render* loop. Each screen should have their own handle, update and render functions for readability. A screen system would improve this dramatically when considering expansion or refactoring of the project
+The client follows a *handleInput* → *update* → *render* loop, which cascades these calls down to the currently active `Screen` object. Each screen has its own handle, update, and render functions for readability.
 
-The constructor establishes initial values, loads fonts and icons, creates the screen in a contract with SFML and the creates widgets in the `initWidgets` function.
+The constructor establishes initial values, loads fonts and icons, creates the window in a contract with SFML, and initializes the various screens.
 
 Then the client runs in the `run` function calling `handleInput`, `update` and `render` functions in order.
 The loop runs on 60 updates per second, as per the window framerate set in the constructor.
@@ -205,16 +221,14 @@ The loop runs on 60 updates per second, as per the window framerate set in the c
 <br>
 
 #### Input Handling
-Here we poll all events that came in on this frame, first we check for the Window Close Event, then for global keyboard events such as the debug `F3` being pressed. Next is distributing events to all widgets, and finally handling non widget events in separate functions for each screen(`handleMenuInput`, `handleGameRoomInput`, `handleGameInput`).
-
-`HandleGameInput` is also responsible for sending move requests upon the players turn, as the gameBoard isn't a widget its checked here separately.
+Here we poll all events that came in on this frame. First, we check for the Window Close Event, then for global keyboard events such as the debug `F3` being pressed. Next, the event is passed to the active `Screen` to distribute to its widgets and handle specific logic (like sending move requests via `ActiveGameScreen`).
 
 #### Updating
-The update function is responsible for handling widget updates, animations, and received packets.
-Firstly it updates all widgets, then proceeds to loop over all incoming packets, polling the `NetworkManager` for available full packets.
+The update function is responsible for updating the active screen (which handles its widget animations) and processing network communication.
+Polling the `NetworkManager` for incoming packets is delegated to the `ClientNetworkHandler`.
 
-Then according to the packet header, it handles the data.
-For readability most packets got their own functions, instead of handling them directly in the switch statement.
+According to the packet header, the handler processes the data and updates the `ClientGameState` accordingly.
+For readability most packets got their own functions, instead of handling them directly in a massive switch statement.
 S2C Packets:
 - `SERVER_HELLO`: Packet received from the server upon initial connection. We receive the playerID here, and then send `SETUP_REQ` with the confirmed ID, player name, initialToken, and whether we are the host.
 - `SETUP_ACK`: Server accepted our `SETUP_REQ` and responded with the generated AuthToken, player's pieceType, and the initial Board settings. We also receive the players currently residing in the lobby.
@@ -227,10 +241,13 @@ S2C Packets:
 - `GAME_END`: This packet is received upon either a player winning or disconnecting. Finishing the current round. The host can then choose to return to the Game Room or play again.
 
 #### Rendering
-We clear the background, then render each menu's text, or other things in the separate screen functions.
-The widgets are rendered on top of the text. The debug menu is drawn on the absolute top of the screen, ensuring its always visible.
+We clear the background, then render the active `Screen` (including its text and widgets). The debug menu is drawn on the absolute top of the screen, ensuring its always visible.
 
 Text is rendered mostly by reusing one text object, this minimizes font loading calls, and maybe marginally improves performance.
+
+#### Replay System
+- **ReplayManager**: Handles saving, loading, and listing replays. Replay files are serialized `ClientGameState` objects packed into binary blobs to avoid parsing overhead.
+- **ReplayGameScreen**: When a replay is loaded, this screen rebuilds the `ClientGameState` as it looked during the match. On each `Prev` or `Next` button press, it reconstructs the entire game sequence up to the current move index to ensure a perfectly synchronized board state.
 
 #### Server Address Parsing
 A RegEx pattern is used for server address and port parsing, it checks if its valid and separates the ip/url and port into 2 capturing groups.
@@ -280,3 +297,53 @@ All packet are defined in this file, it also utilizes the `#pragma pack(push, 1)
 
 ### common/resources Directory
 Hold the Game Icon as well as the font in byte array form. This makes moving the binary around much easier as there is no need to bundle the resource folder along with it.
+
+---
+
+## Testing
+
+### Manual Testing
+The primary method of verifying the application's functionality was through manual gameplay and UI interaction testing. The [User Manual](#user-manual) section serves as the baseline test plan.
+Standard test cases included:
+- Verifying the "Host" functionality by launching an internal server and checking port bindings.
+- Connecting multiple clients (locally and over LAN) to ensure the network protocol correctly parses and distributes packets.
+- Playing through full game sessions with various board sizes and win conditions to validate the `WinValidator` ray-casting logic.
+- Verifying UI state transitions.
+- Saving and loading replays to ensure the `ClientGameState` is correctly reconstructed.
+
+### Known Issues
+
+#### Replay System Out-of-Bounds Crash
+During a presentation of the project, a bug was discovered where loading a replay and skipping to the final move would cause the application to crash.
+
+**Cause:**
+The crash was caused by an off-by-one error in the replay system. Specifically, in the `ReplayGameScreen::rebuildBoardToCurrentIndex` function, the application attempted to fetch the last played move to highlight it on the visual board. The code directly used `currentMoveIndex` without accounting for zero-indexing or empty states, triggering an out-of-bounds array read.
+
+**Debug vs. Release Discrepancy:**
+Interestingly, this bug was entirely missing during standard gameplay testing. In Release mode, standard library bounds checking is disabled for performance. The program silently read garbage memory for the highlight position but still correctly rendered the rest of the board. However, during the presentation (which was run in Debug mode), standard library bounds checking caught the illegal memory access and intentionally crashed the program to prevent undefined behavior.
+
+**The Buggy Implementation:**
+```c++
+// Last move square highlight
+const Move& lastMove = moveHistory[currentMoveIndex];
+lastMoveSquare = {lastMove.posX, lastMove.posY};
+```
+
+**The Accepted Solution:**
+To fix this, a boundary check was introduced to ensure the index is valid, and an offset was applied to correctly target the previously played move. If no moves have been made (currentMoveIndex == 0), the highlight is safely disabled by setting the coordinates out of bounds.
+```c++
+if (currentMoveIndex > 0) {
+    const Move& lastMove = moveHistory[currentMoveIndex - 1];
+    lastMoveSquare = {lastMove.posX, lastMove.posY};
+} else {
+    lastMoveSquare = {-1, -1};
+}
+```
+
+---
+
+## Conclusion
+
+While cpp in itself was a bit of a chore to use and write, with its weird rigid and at the same time loose rules. It was fun to reinvent `Screen` and `Widget` systems, network packet parsing and some simple interactions with WinApi and winsock2.
+I'm still in favor of Java type code structure where everything has a concrete, established place. Would _maybe_ _maybe_ use cpp again, if a project would highly benefit from it.
+
