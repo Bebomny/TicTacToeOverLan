@@ -7,8 +7,14 @@
 void ReplayGameScreen::rebuildBoardToCurrentIndex() {
     Utils::initializeGameBoard(gameState.boardData);
 
-    const Move& lastMove = moveHistory[currentMoveIndex];
-    lastMoveSquare = {lastMove.posX, lastMove.posY};
+    // const Move& lastMove = moveHistory[currentMoveIndex];
+    // lastMoveSquare = {lastMove.posX, lastMove.posY};
+    if (currentMoveIndex > 0) {
+        const Move& lastMove = moveHistory[currentMoveIndex - 1];
+        lastMoveSquare = {lastMove.posX, lastMove.posY};
+    } else {
+        lastMoveSquare = {-1, -1};
+    }
 
     for (size_t i = 0; i < currentMoveIndex; ++i) {
         const Move &move = moveHistory[i];
